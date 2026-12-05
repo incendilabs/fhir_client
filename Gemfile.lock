@@ -16,6 +16,7 @@ GIT
   specs:
     fhir_models (5.0.0)
       bcp47 (>= 0.3)
+      bigdecimal (>= 3.1)
       date_time_precision (>= 0.8)
       mime-types (>= 3.0)
       nokogiri (>= 1.10.4)
@@ -27,6 +28,7 @@ GIT
   specs:
     fhir_stu3_models (3.0.1)
       bcp47 (>= 0.3)
+      bigdecimal (>= 3.1)
       date_time_precision (>= 0.8)
       mime-types (>= 3.0)
       nokogiri (>= 1.10.4)
@@ -62,7 +64,7 @@ GEM
       securerandom (>= 0.3)
       tzinfo (~> 2.0, >= 2.0.5)
       uri (>= 0.13.1)
-    addressable (2.9.2)
+    addressable (2.10.0)
       public_suffix (>= 2.0.2, < 8.0)
     anonymous_loader (0.1.5)
       version_gem (~> 1.1, >= 1.1.17)
@@ -98,7 +100,7 @@ GEM
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
     io-console (0.9.5)
-    json (3.1.0)
+    json (3.2.0)
     jwt (3.3.0)
       base64
     language_server-protocol (3.17.0.6)
@@ -109,6 +111,7 @@ GEM
       logger
       mime-types-data (~> 3.2025, >= 3.2025.0507)
     mime-types-data (3.2026.1103)
+    mini_portile2 (2.8.9)
     minitest (6.1.0)
       drb (~> 2.0)
       prism (>= 1.5, < 3)
@@ -120,6 +123,9 @@ GEM
     net-protocol (0.4.0)
       timeout
     netrc (0.11.0)
+    nokogiri (1.19.7)
+      mini_portile2 (~> 2.8.2)
+      racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-gnu)
       racc (~> 1.4)
     nokogiri (1.19.7-aarch64-linux-musl)
@@ -151,6 +157,7 @@ GEM
       ast (~> 2.4.1)
       racc
     power_assert (3.1.0)
+    prism (2.1.0)
     prism (2.1.0-aarch64-linux-gnu)
     prism (2.1.0-aarch64-linux-musl)
     prism (2.1.0-arm-linux-gnu)
@@ -163,9 +170,9 @@ GEM
       coderay (~> 1.1)
       method_source (~> 1.0)
       reline (>= 0.6.0)
-    public_suffix (7.0.5)
+    public_suffix (7.1.0)
     racc (1.8.1)
-    rack (3.2.8)
+    rack (3.2.9)
     rainbow (3.1.1)
     rake (13.4.2)
     regexp_parser (2.13.4)
@@ -177,7 +184,7 @@ GEM
       mime-types (>= 1.16, < 4.0)
       netrc (~> 0.8)
     rexml (3.4.4)
-    rubocop (1.92.3)
+    rubocop (1.93.0)
       json (>= 2.3)
       language_server-protocol (~> 3.17.0.2)
       lint_roller (~> 1.1.0)
@@ -185,10 +192,10 @@ GEM
       parser (>= 3.3.0.2)
       rainbow (>= 2.2.2, < 4.0)
       regexp_parser (>= 2.11.3, < 3.0)
-      rubocop-ast (>= 1.49.0, < 2.0)
+      rubocop-ast (>= 1.54.0, < 2.0)
       ruby-progressbar (~> 1.7)
       unicode-display_width (>= 2.4.0, < 4.0)
-    rubocop-ast (1.53.0)
+    rubocop-ast (1.54.0)
       ast (~> 2.4)
       parser (>= 3.3.7.2)
       prism (>= 1.7)
@@ -199,9 +206,9 @@ GEM
     snaky_hash (2.0.9)
       hashie (>= 0.1.0, < 6)
       version_gem (~> 1.1, >= 1.1.16)
-    test-unit (3.7.8)
+    test-unit (3.7.9)
       power_assert
-    tilt (2.9.0)
+    tilt (2.10.0)
     timeout (0.6.1)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
@@ -233,7 +240,7 @@ DEPENDENCIES
   fhir_stu3_models!
   pry
   rake (~> 13.4)
-  rubocop (~> 1.92.2)
+  rubocop (~> 1.93.0)
   simplecov
   test-unit
   webmock
