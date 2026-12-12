@@ -150,7 +150,7 @@ GEM
     parser (3.3.14.0)
       ast (~> 2.4.1)
       racc
-    power_assert (3.1.0)
+    power_assert (3.1.1)
     prism (2.1.0)
     prism (2.1.0-aarch64-linux-gnu)
     prism (2.1.0-aarch64-linux-musl)
@@ -195,7 +195,7 @@ GEM
     snaky_hash (2.0.9)
       hashie (>= 0.1.0, < 6)
       version_gem (~> 1.1, >= 1.1.16)
-    test-unit (3.7.9)
+    test-unit (3.8.0)
       power_assert
     tilt (2.10.0)
     timeout (0.6.1)
