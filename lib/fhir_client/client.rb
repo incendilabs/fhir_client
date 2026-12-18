@@ -1,4 +1,4 @@
-require 'rest_client'
+require_relative 'http'
 require 'nokogiri'
 require 'addressable/uri'
 require 'oauth2'
@@ -142,22 +142,18 @@ module FHIR
       @use_oauth2_auth = false
       @use_basic_auth = false
       @security_headers = {}
-      @client = RestClient
-      @client.proxy = proxy unless proxy.nil?
-      @client
+      @client = FHIR::HTTP.connection(proxy: proxy)
     end
 
     # Set the client to use HTTP Basic Authentication
     def set_basic_auth(client, secret)
       FHIR.logger.info 'Configuring the client to use HTTP Basic authentication.'
-      token = Base64.encode64("#{client}:#{secret}")
+      token = Base64.strict_encode64("#{client}:#{secret}")
       value = "Basic #{token}"
       @security_headers = { 'Authorization' => value }
       @use_oauth2_auth = false
       @use_basic_auth = true
-      @client = RestClient
-      @client.proxy = proxy unless proxy.nil?
-      @client
+      @client = FHIR::HTTP.connection(proxy: proxy)
     end
 
     # Set the client to use Bearer Token Authentication
@@ -167,9 +163,7 @@ module FHIR
       @security_headers = { 'Authorization' => value }
       @use_oauth2_auth = false
       @use_basic_auth = true
-      @client = RestClient
-      @client.proxy = proxy unless proxy.nil?
-      @client
+      @client = FHIR::HTTP.connection(proxy: proxy)
     end
 
     # Set the client to use OpenID Connect OAuth2 Authentication
@@ -474,317 +468,98 @@ module FHIR
       FHIR::ResourceAddress.convert_symbol_headers(headers)
     end
 
-    def scrubbed_response_headers(result)
-      result.each_key do |k|
-        v = result[k]
-        result[k] = v[0] if v.is_a? Array
-      end
-    end
-
     def get(path, headers = {})
       url = Addressable::URI.parse(build_url(path)).to_s
-      FHIR.logger.info "GETTING: #{url}"
       headers = clean_headers(headers) unless headers.empty?
-      if @use_oauth2_auth
-        # @client.refresh!
-        begin
-          response = @client.get(url, headers: headers)
-        rescue => e
-          if !e.respond_to?(:response) || e.response.nil?
-            # Re-raise the client error if there's no response. Otherwise, logging
-            # and other things break below!
-            FHIR.logger.debug "GET - Request: #{url} failed! No response from server: #{e}"
-            raise # Re-raise the same error we caught.
-          end
-          response = e.response if e.response
-        end
-        req = {
-          method: :get,
-          url: url,
-          path: url.gsub(@base_service_url, ''),
-          headers: headers,
-          payload: nil
-        }
-        res = {
-          code: response.status.to_s,
-          headers: response.headers,
-          body: response.body
-        }
-        if url.end_with?('/metadata')
-          FHIR.logger.debug "GET - Request: #{req}, Response: [too large]"
-        else
-          FHIR.logger.debug "GET - Request: #{req}, Response: #{response.body.force_encoding('UTF-8')}"
-        end
-        @reply = FHIR::ClientReply.new(req, res, self)
-      else
-        headers.merge!(@security_headers) if @use_basic_auth
-        begin
-          response = @client.get(url, headers)
-        rescue RestClient::SSLCertificateNotVerified => sslerr
-          FHIR.logger.error "SSL Error: #{url}"
-          req = {
-            method: :get,
-            url: url,
-            path: url.gsub(@base_service_url, ''),
-            headers: headers,
-            payload: nil
-          }
-          res = {
-            code: nil,
-            headers: nil,
-            body: sslerr.message
-          }
-          @reply = FHIR::ClientReply.new(req, res, self)
-          return @reply
-        rescue => e
-          if !e.respond_to?(:response) || e.response.nil?
-            # Re-raise the client error if there's no response. Otherwise, logging
-            # and other things break below!
-            FHIR.logger.debug "GET - Request: #{url} failed! No response from server: #{e}"
-            raise # Re-raise the same error we caught.
-          end
-          response = e.response
-        end
-        if url.end_with?('/metadata')
-          FHIR.logger.debug "GET - Request: #{response.request.to_json}, Response: [too large]"
-        else
-          FHIR.logger.debug "GET - Request: #{response.request.to_json}, Response: #{response.body.force_encoding('UTF-8')}"
-        end
-        response.request.args[:path] = response.request.args[:url].gsub(@base_service_url, '')
-        headers = response.headers.each_with_object({}) { |(k, v), h| h[k.to_s.tr('_', '-')] = v.to_s; h }
-        res = {
-          code: response.code,
-          headers: scrubbed_response_headers(headers),
-          body: response.body
-        }
-
-        @reply = FHIR::ClientReply.new(response.request.args, res, self)
-      end
+      perform(:get, url, headers)
     end
 
     def post(path, resource, headers)
       url = URI(build_url(path)).to_s
-      FHIR.logger.info "POSTING: #{url}"
       headers = clean_headers(headers)
-      payload = request_payload(resource, headers) if resource
-      if @use_oauth2_auth
-        # @client.refresh!
-        begin
-          response = @client.post(url, headers: headers, body: payload)
-        rescue => e
-          if !e.respond_to?(:response) || e.response.nil?
-            # Re-raise the client error if there's no response. Otherwise, logging
-            # and other things break below!
-            FHIR.logger.debug "POST - Request: #{url} failed! No response from server: #{e}"
-            raise # Re-raise the same error we caught.
-          end
-          response = e.response if e.response
-        end
-        req = {
-          method: :post,
-          url: url,
-          path: url.gsub(@base_service_url, ''),
-          headers: headers,
-          payload: payload
-        }
-        res = {
-          code: response.status.to_s,
-          headers: response.headers,
-          body: response.body
-        }
-        FHIR.logger.debug "POST - Request: #{req}, Response: #{response.body.force_encoding('UTF-8')}"
-        @reply = FHIR::ClientReply.new(req, res, self)
-      else
-        headers.merge!(@security_headers) if @use_basic_auth
-        @client.post(url, payload, headers) do |resp, request, result|
-          FHIR.logger.debug "POST - Request: #{request.to_json}\nResponse:\nResponse Headers: #{scrubbed_response_headers(result.each_key {})} \nResponse Body: #{resp.force_encoding('UTF-8')}"
-          request.args[:path] = url.gsub(@base_service_url, '')
-          res = {
-            code: result.code,
-            headers: scrubbed_response_headers(result.each_key {}),
-            body: resp
-          }
-          @reply = FHIR::ClientReply.new(request.args, res, self)
-        end
-      end
+      perform(:post, url, headers, resource && request_payload(resource, headers))
     end
 
     def put(path, resource, headers)
       url = URI(build_url(path)).to_s
-      FHIR.logger.info "PUTTING: #{url}"
       headers = clean_headers(headers)
-      payload = request_payload(resource, headers) if resource
-      if @use_oauth2_auth
-        # @client.refresh!
-        begin
-          response = @client.put(url, headers: headers, body: payload)
-        rescue => e
-          if !e.respond_to?(:response) || e.response.nil?
-            # Re-raise the client error if there's no response. Otherwise, logging
-            # and other things break below!
-            FHIR.logger.debug "PUT - Request: #{url} failed! No response from server: #{e}"
-            raise # Re-raise the same error we caught.
-          end
-          response = e.response if e.response
-        end
-        req = {
-          method: :put,
-          url: url,
-          path: url.gsub(@base_service_url, ''),
-          headers: headers,
-          payload: payload
-        }
-        res = {
-          code: response.status.to_s,
-          headers: response.headers,
-          body: response.body
-        }
-        FHIR.logger.debug "PUT - Request: #{req}, Response: #{response.body.force_encoding('UTF-8')}"
-        @reply = FHIR::ClientReply.new(req, res, self)
-      else
-        headers.merge!(@security_headers) if @use_basic_auth
-        @client.put(url, payload, headers) do |resp, request, result|
-          FHIR.logger.debug "PUT - Request: #{request.to_json}, Response: #{resp.force_encoding('UTF-8')}"
-          request.args[:path] = url.gsub(@base_service_url, '')
-          res = {
-            code: result.code,
-            headers: scrubbed_response_headers(result.each_key {}),
-            body: resp
-          }
-          @reply = FHIR::ClientReply.new(request.args, res, self)
-        end
-      end
+      perform(:put, url, headers, resource && request_payload(resource, headers))
     end
 
     def patch(path, patchset, headers)
       url = URI(build_url(path)).to_s
-      FHIR.logger.info "PATCHING: #{url}"
       headers = clean_headers(headers)
-      payload = request_patch_payload(patchset, headers['Content-Type'])
-      if @use_oauth2_auth
-        # @client.refresh!
-        begin
-          response = @client.patch(url, headers: headers, body: payload)
-        rescue => e
-          if !e.respond_to?(:response) || e.response.nil?
-            # Re-raise the client error if there's no response. Otherwise, logging
-            # and other things break below!
-            FHIR.logger.debug "PATCH - Request: #{url} failed! No response from server: #{e}"
-            raise # Re-raise the same error we caught.
-          end
-          response = e.response if e.response
-        end
-        req = {
-          method: :patch,
-          url: url,
-          path: url.gsub(@base_service_url, ''),
-          headers: headers,
-          payload: payload
-        }
-        res = {
-          code: response.status.to_s,
-          headers: response.headers,
-          body: response.body
-        }
-        FHIR.logger.debug "PATCH - Request: #{req}, Response: #{response.body.force_encoding('UTF-8')}"
-        @reply = FHIR::ClientReply.new(req, res, self)
-      else
-        headers.merge!(@security_headers) if @use_basic_auth
-        begin
-          @client.patch(url, payload, headers) do |resp, request, result|
-            FHIR.logger.debug "PATCH - Request: #{request.to_json}, Response: #{resp.force_encoding('UTF-8')}"
-            request.args[:path] = url.gsub(@base_service_url, '')
-            res = {
-              code: result.code,
-              headers: scrubbed_response_headers(result.each_key {}),
-              body: resp
-            }
-            @reply = FHIR::ClientReply.new(request.args, res, self)
-          end
-        rescue => e
-          if !e.respond_to?(:response) || e.response.nil?
-            # Re-raise the client error if there's no response. Otherwise, logging
-            # and other things break below!
-            FHIR.logger.debug "PATCH - Request: #{url} failed! No response from server: #{e}"
-            raise # Re-raise the same error we caught.
-          end
-          req = {
-            method: :patch,
-            url: url,
-            path: url.gsub(@base_service_url, ''),
-            headers: headers,
-            payload: payload
-          }
-          res = {
-            body: e.message
-          }
-          FHIR.logger.debug "PATCH - Request: #{req}, Response: #{response.body.force_encoding('UTF-8')}"
-          FHIR.logger.error "PATCH Error: #{e.message}"
-          @reply = FHIR::ClientReply.new(req, res, self)
-        end
-      end
+      perform(:patch, url, headers, request_patch_payload(patchset, headers['Content-Type']))
     end
 
     def delete(path, headers)
       url = URI(build_url(path)).to_s
-      FHIR.logger.info "DELETING: #{url}"
-      headers = clean_headers(headers)
-      if @use_oauth2_auth
-        # @client.refresh!
-        begin
-          response = @client.delete(url, headers: headers)
-        rescue => e
-          if !e.respond_to?(:response) || e.response.nil?
-            # Re-raise the client error if there's no response. Otherwise, logging
-            # and other things break below!
-            FHIR.logger.debug "DELETE - Request: #{url} failed! No response from server: #{e}"
-            raise # Re-raise the same error we caught.
-          end
-          response = e.response if e.response
-        end
-        req = {
-          method: :delete,
-          url: url,
-          path: url.gsub(@base_service_url, ''),
-          headers: headers,
-          payload: nil
-        }
-        res = {
-          code: response.status.to_s,
-          headers: response.headers,
-          body: response.body
-        }
-        FHIR.logger.debug "DELETE - Request: #{req}, Response: #{response.body.force_encoding('UTF-8')}"
-        @reply = FHIR::ClientReply.new(req, res, self)
-      else
-        headers.merge!(@security_headers) if @use_basic_auth
-        @client.delete(url, headers) do |resp, request, result|
-          FHIR.logger.debug "DELETE - Request: #{request.to_json}, Response: #{resp.force_encoding('UTF-8')}"
-          request.args[:path] = url.gsub(@base_service_url, '')
-          res = {
-            code: result.code,
-            headers: scrubbed_response_headers(result.each_key {}),
-            body: resp
-          }
-          @reply = FHIR::ClientReply.new(request.args, res, self)
-        end
-      end
+      perform(:delete, url, clean_headers(headers))
     end
 
     def head(path, headers)
-      headers.merge!(@security_headers) unless @security_headers.blank?
       url = URI(build_url(path)).to_s
-      FHIR.logger.info "HEADING: #{url}"
-      RestClient.head(url, headers) do |response, request, result|
-        FHIR.logger.debug "HEAD - Request: #{request.to_json}, Response: #{response.force_encoding('UTF-8')}"
-        request.args[:path] = url.gsub(@base_service_url, '')
-        res = {
-          code: result.code,
-          headers: scrubbed_response_headers(result.each_key {}),
-          body: response
-        }
-        @reply = FHIR::ClientReply.new(request.args, res, self)
+      headers = clean_headers(headers) unless headers.empty?
+      perform(:head, url, headers)
+    end
+
+    # Sends one request and stores the result in @reply as a FHIR::ClientReply.
+    #
+    # Responses of any status, 4xx and 5xx included, produce a reply. Network
+    # failures raise Faraday::Error subclasses (Faraday::TimeoutError,
+    # Faraday::ConnectionFailed, Faraday::SSLError), except an SSL failure on
+    # GET, which produces a reply with a nil code and the error as its body.
+    def perform(method, url, headers, payload = nil)
+      FHIR.logger.info "#{method.to_s.upcase}: #{url}"
+      oauth2 = @client.is_a?(OAuth2::AccessToken)
+      headers.merge!(@security_headers) unless oauth2 || @security_headers.blank?
+      req = {
+        method: method,
+        url: url,
+        path: url.gsub(@base_service_url, ''),
+        headers: headers,
+        payload: payload
+      }
+
+      begin
+        response = oauth2 ? oauth2_request(method, url, headers, payload) : @client.run_request(method, with_scheme(url), payload, headers)
+      rescue Faraday::SSLError => e
+        raise unless method == :get
+
+        FHIR.logger.error "SSL Error: #{url}"
+        return @reply = FHIR::ClientReply.new(req, { code: nil, headers: nil, body: e.message }, self)
+      rescue => e
+        FHIR.logger.debug "#{method.to_s.upcase} - Request: #{url} failed! No response from server: #{e}"
+        raise
       end
+
+      res = {
+        code: response.status,
+        headers: FHIR::HTTP.normalize_headers(response.headers),
+        body: response.body.to_s
+      }
+      if url.end_with?('/metadata')
+        FHIR.logger.debug "#{method.to_s.upcase} - Request: #{req}, Response: [too large]"
+      else
+        FHIR.logger.debug "#{method.to_s.upcase} - Request: #{req}, Response: #{res[:body].dup.force_encoding('UTF-8')}"
+      end
+      @reply = FHIR::ClientReply.new(req, res, self)
+    end
+
+    # rest-client sent scheme-less URLs ("server/fhir/Patient") as http://; keep
+    # doing so. The reply still records the URL as the client built it.
+    def with_scheme(url)
+      %r{\A[a-z][a-z0-9+.-]*://}i.match?(url) ? url : "http://#{url}"
+    end
+
+    # OAuth2::AccessToken raises OAuth2::Error for error statuses
+    # (raise_errors: true); the response it carries becomes the reply.
+    def oauth2_request(method, url, headers, payload)
+      @client.request(method, url, headers: headers, body: payload)
+    rescue OAuth2::Error => e
+      raise if e.response.nil?
+
+      e.response
     end
 
     def build_url(path)
