@@ -177,6 +177,26 @@ class HttpTransportTest < Test::Unit::TestCase
     assert_match(/certificate verify failed/, reply.response[:body])
   end
 
+  def test_query_string_is_sent_exactly_as_built
+    sent = []
+    adapter = Faraday::Adapter::Test::Stubs.new
+    client.client.builder.handlers.pop # swap the real adapter for a recorder
+    client.client.adapter(:test, adapter)
+    adapter.get(%r{/Observation}) { |env| sent << env.url.query; [200, {}, ''] }
+
+    query = 'date=ge2020-01-01&date=le2021-01-01&identifier=http://acme.org/mrn|123&' \
+            '_include=Observation:subject&_include=Observation:performer&flag'
+    client.send(:get, "Observation?#{query}", {})
+    assert_equal [query], sent
+  end
+
+  def test_proxy_is_per_client_not_global
+    proxied = FHIR::Client.new(BASE, fhir_version: :r4, proxy: 'http://proxy.example:3128')
+    plain = FHIR::Client.new(BASE, fhir_version: :r4)
+    assert_equal 'proxy.example', proxied.client.proxy.uri.host
+    assert_nil plain.client.proxy
+  end
+
   def test_reissue_request_round_trip
     stub_request(:any, %r{transport-test}).to_return(status: 200, body: patient.to_json, headers: RESPONSE_HEADERS)
     original = client.read(FHIR::Patient, 'foo')

@@ -29,7 +29,8 @@ Gem::Specification.new do |spec|
   spec.add_dependency 'nokogiri', '>= 1.10.4'
   spec.add_dependency 'oauth2', '>= 2.0', '< 3.0'
   spec.add_dependency 'rack', '>= 1.5'
-  spec.add_dependency 'rest-client', '~> 2.0'
+  spec.add_dependency 'faraday', '>= 2.0', '< 3'
+  spec.add_dependency 'faraday-follow_redirects', '>= 0.3', '< 1'
   spec.add_dependency 'tilt', '>= 1.1'
 
   spec.add_development_dependency 'rake', '~> 13.4'
